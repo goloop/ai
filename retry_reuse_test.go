@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // A retried request goes out on the connection the refused one came in on:
@@ -97,5 +99,37 @@ func TestSSEEventsFields(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("event %d: %q, want %q", i, got[i], want[i])
 		}
+	}
+}
+
+// A refused response whose body never ends does not hold the retry back.
+func TestRetryDoesNotWaitForSlowBody(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	o := NewOptions("key", WithMaxRetries(1), WithTimeout(150*time.Millisecond))
+	start := time.Now()
+	resp, err := o.DoStream(ctx, http.MethodPost, srv.URL, []byte("{}"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || calls.Load() != 2 {
+		t.Fatalf("status %d after %d requests", resp.StatusCode, calls.Load())
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("retry took %v", d)
 	}
 }

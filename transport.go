@@ -85,11 +85,7 @@ func (o Options) Do(
 		// read the error body.
 		if attempt < maxRetries && isRetriable(resp.StatusCode) {
 			delay = retryDelay(resp, attempt+1)
-			// Reading the short error body to its end lets the transport
-			// keep the connection for the retry in place of opening a new
-			// one. The read is bounded: a long body is not worth waiting for.
-			_, _ = io.CopyN(io.Discard, resp.Body, 64<<10)
-			resp.Body.Close()
+			drain(resp.Body)
 			lastErr = &APIError{Status: resp.StatusCode}
 			continue
 		}
@@ -98,6 +94,20 @@ func (o Options) Do(
 	}
 
 	return nil, lastErr
+}
+
+// drainWait bounds the time spent reading a refused response before a retry.
+const drainWait = 100 * time.Millisecond
+
+// drain reads a refused response to its end and closes it. Reading the short
+// error body lets the transport keep the connection for the retry in place of
+// opening a new one. The read is bounded in size and in time: a long or slow
+// body is not worth waiting for, and the retry then opens a new connection.
+func drain(body io.ReadCloser) {
+	stop := time.AfterFunc(drainWait, func() { body.Close() })
+	_, _ = io.CopyN(io.Discard, body, 64<<10)
+	stop.Stop()
+	body.Close()
 }
 
 // isRetriable reports whether an HTTP status is worth retrying: rate limiting,
