@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.3] - 2026-12-29
+
+Close each discarded response body once, even when the retry timer interrupts a slow read.
+
 ## [1.3.2] - 2026-12-29
 
 Stop waiting for a refused response that keeps its body open: the read before a retry is now bounded in time as well as in size.

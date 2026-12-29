@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 )
 
@@ -104,10 +105,13 @@ const drainWait = 100 * time.Millisecond
 // opening a new one. The read is bounded in size and in time: a long or slow
 // body is not worth waiting for, and the retry then opens a new connection.
 func drain(body io.ReadCloser) {
-	stop := time.AfterFunc(drainWait, func() { body.Close() })
+	// The timer can be in Close when the read returns. Wait for that
+	// call to finish before retrying, without closing the body again.
+	closeBody := sync.OnceFunc(func() { body.Close() })
+	timer := time.AfterFunc(drainWait, closeBody)
 	_, _ = io.CopyN(io.Discard, body, 64<<10)
-	stop.Stop()
-	body.Close()
+	timer.Stop()
+	closeBody()
 }
 
 // isRetriable reports whether an HTTP status is worth retrying: rate limiting,

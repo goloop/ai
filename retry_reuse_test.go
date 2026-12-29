@@ -3,6 +3,7 @@ package ai
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,35 @@ import (
 	"testing"
 	"time"
 )
+
+type countedBody struct {
+	io.ReadCloser
+	closes atomic.Int32
+}
+
+func (b *countedBody) Close() error {
+	b.closes.Add(1)
+	return b.ReadCloser.Close()
+}
+
+func TestDrainClosesOnce(t *testing.T) {
+	r, w := io.Pipe()
+	defer w.Close()
+	// Release a stuck reader even if the drain timer is broken.
+	watchdog := time.AfterFunc(5*time.Second, func() { w.Close() })
+	defer watchdog.Stop()
+	for name, rc := range map[string]io.ReadCloser{
+		"short":   io.NopCloser(strings.NewReader("busy")),
+		"large":   io.NopCloser(strings.NewReader(strings.Repeat("x", 1<<17))),
+		"stalled": r,
+	} {
+		b := &countedBody{ReadCloser: rc}
+		drain(b)
+		if n := b.closes.Load(); n != 1 {
+			t.Errorf("%s body closed %d times, want once", name, n)
+		}
+	}
+}
 
 // A retried request goes out on the connection the refused one came in on:
 // the error body is read to its end before the body is closed.
