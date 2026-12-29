@@ -2,6 +2,7 @@ package ai
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"io"
 	"iter"
@@ -15,6 +16,12 @@ import (
 const (
 	maxSSELine  = 4 * 1024 * 1024
 	maxSSEEvent = 16 * 1024 * 1024
+)
+
+var (
+	crSuffix   = []byte("\r")
+	bomPrefix  = []byte("\ufeff")
+	dataPrefix = []byte("data:")
 )
 
 // ErrSSEEventTooLarge is yielded by [SSEEvents] when one event's data grows
@@ -53,27 +60,32 @@ func SSEEvents(r io.Reader) iter.Seq2[string, error] {
 			return yield(s, nil)
 		}
 
+		// Lines are read as bytes of the scanner's buffer and only the data
+		// of an event is copied out of it: comments, other fields and the
+		// field prefix never reach the heap.
 		first := true
 		for sc.Scan() {
-			line := strings.TrimSuffix(sc.Text(), "\r")
+			line := bytes.TrimSuffix(sc.Bytes(), crSuffix)
 			if first {
-				line = strings.TrimPrefix(line, "\ufeff")
+				line = bytes.TrimPrefix(line, bomPrefix)
 				first = false
 			}
-			if line == "" { // event boundary
+			if len(line) == 0 { // event boundary
 				if !flush() {
 					return
 				}
 				continue
 			}
-			if strings.HasPrefix(line, ":") { // comment
+			if line[0] == ':' { // comment
 				continue
 			}
-			if v, ok := strings.CutPrefix(line, "data:"); ok || line == "data" {
+			if v, ok := bytes.CutPrefix(line, dataPrefix); ok || string(line) == "data" {
 				if !ok {
-					v = ""
+					v = nil
 				}
-				v = strings.TrimPrefix(v, " ")
+				if len(v) > 0 && v[0] == ' ' {
+					v = v[1:]
+				}
 				size := data.Len() + len(v)
 				if hasData {
 					size++
@@ -85,7 +97,7 @@ func SSEEvents(r io.Reader) iter.Seq2[string, error] {
 				if hasData {
 					data.WriteByte('\n')
 				}
-				data.WriteString(v)
+				data.Write(v)
 				hasData = true
 			}
 		}

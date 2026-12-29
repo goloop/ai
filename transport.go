@@ -85,6 +85,10 @@ func (o Options) Do(
 		// read the error body.
 		if attempt < maxRetries && isRetriable(resp.StatusCode) {
 			delay = retryDelay(resp, attempt+1)
+			// Reading the short error body to its end lets the transport
+			// keep the connection for the retry in place of opening a new
+			// one. The read is bounded: a long body is not worth waiting for.
+			_, _ = io.CopyN(io.Discard, resp.Body, 64<<10)
 			resp.Body.Close()
 			lastErr = &APIError{Status: resp.StatusCode}
 			continue

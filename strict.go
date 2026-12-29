@@ -56,8 +56,10 @@ func checkStrict(node any, path string) error {
 		if err := checkStrictObject(obj, props, path); err != nil {
 			return err
 		}
-		for name, sub := range props {
-			if err := checkStrict(sub, join(path, "properties."+name)); err != nil {
+		// Sorted, so that a schema with several mistakes reports the same
+		// one on every run.
+		for _, name := range sortedKeys(props) {
+			if err := checkStrict(props[name], join(path, "properties."+name)); err != nil {
 				return err
 			}
 		}
@@ -88,8 +90,8 @@ func checkStrict(node any, path string) error {
 		if !ok {
 			continue
 		}
-		for name, sub := range defs {
-			if err := checkStrict(sub, join(path, key+"."+name)); err != nil {
+		for _, name := range sortedKeys(defs) {
+			if err := checkStrict(defs[name], join(path, key+"."+name)); err != nil {
 				return err
 			}
 		}
@@ -129,6 +131,16 @@ func checkStrictObject(obj, props map[string]any, path string) error {
 	}
 
 	return nil
+}
+
+// sortedKeys returns the keys of m in order.
+func sortedKeys(m map[string]any) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // join extends a schema path with one more step.

@@ -5,6 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-29
+
+Retry on the same connection by reading a refused response to its end. Read event streams without copying comments, field names and line prefixes. Report the same mistake on every run for a strict schema that has several.
+
 ## [1.3.0] - 2026-11-26
 
 Keep streaming responses open after headers arrive. Preserve provider continuation data when serializing tool calls. Ignore a leading UTF-8 BOM in event streams.
