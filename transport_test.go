@@ -198,3 +198,12 @@ func TestIsRetriable(t *testing.T) {
 		}
 	}
 }
+
+// TestNewOptionsBaseURLSlash checks a base URL written with a trailing slash
+// does not turn into a double slash once a driver appends its path.
+func TestNewOptionsBaseURLSlash(t *testing.T) {
+	o := NewOptions("k", WithBaseURL("https://api.example.com/v1/"))
+	if o.BaseURL != "https://api.example.com/v1" {
+		t.Errorf("BaseURL = %q", o.BaseURL)
+	}
+}

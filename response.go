@@ -114,10 +114,19 @@ func unfence(s string) string {
 
 	body := s[len(fence) : len(s)-len(fence)]
 
-	// A closing fence inside the body means there were several blocks, so the
-	// string is not one wrapped value.
-	if strings.Contains(body, fence) {
-		return s
+	// A fence that opens a line of the body means there were several blocks,
+	// so the string is not one wrapped value. A fence elsewhere on a line is
+	// content: JSON strings escape their newlines, so a value carrying
+	// Markdown of its own never starts a line with one.
+	for rest := body; ; {
+		nl := strings.IndexByte(rest, '\n')
+		if nl < 0 {
+			break
+		}
+		rest = rest[nl+1:]
+		if strings.HasPrefix(strings.TrimLeft(rest, " \t"), fence) {
+			return s
+		}
 	}
 
 	// The opening line may carry an info string ("json"); it is part of the

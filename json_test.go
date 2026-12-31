@@ -135,6 +135,19 @@ func TestUnfence(t *testing.T) {
 	}
 }
 
+// TestResponseJSONFencedMarkdown decodes a fenced value whose own strings hold
+// Markdown code blocks, which is what a model asked to write an article sends.
+func TestResponseJSONFencedMarkdown(t *testing.T) {
+	var got struct{ A string }
+	text := "```json\n{\n  \"a\": \"```go\\nx\\n```\"\n}\n```"
+	if err := reply(text).JSON(&got); err != nil {
+		t.Fatalf("JSON() = %v, want it to decode", err)
+	}
+	if want := "```go\nx\n```"; got.A != want {
+		t.Errorf("decoded %q, want %q", got.A, want)
+	}
+}
+
 // TestResponseJSONIgnoresMode checks the decoder does not care how the format
 // was satisfied: text that is JSON decodes whatever produced it.
 func TestResponseJSONIgnoresMode(t *testing.T) {

@@ -3,6 +3,7 @@ package ai
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -40,7 +41,8 @@ func (o Options) GoString() string { return o.String() }
 type Option func(*Options)
 
 // WithBaseURL overrides the provider's default API base URL. It is useful for
-// proxies, gateways, mock servers and self-hosted deployments.
+// proxies, gateways, mock servers and self-hosted deployments. A trailing slash
+// is ignored.
 func WithBaseURL(u string) Option {
 	return func(o *Options) { o.BaseURL = u }
 }
@@ -85,6 +87,8 @@ func NewOptions(apiKey string, opts ...Option) Options {
 	for _, fn := range opts {
 		fn(&o)
 	}
+	// Drivers append paths that start with a slash.
+	o.BaseURL = strings.TrimRight(o.BaseURL, "/")
 	if o.HTTPClient == nil {
 		o.HTTPClient = &http.Client{Timeout: o.Timeout}
 		o.defaultClient = o.HTTPClient
